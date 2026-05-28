@@ -1,0 +1,15 @@
+version: '3.8'
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: dineos-db
+    environment:
+      POSTGRES_USER: dineos
+      POSTGRES_PASSWORD: SecurePass123
+      POSTGRES_DB: dineos_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+volumes:
+  pgdata:

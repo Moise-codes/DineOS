@@ -1,0 +1,367 @@
+generator client { provider = "prisma-client-js" }
+datasource db { provider = "postgresql"; url = env("DATABASE_URL") }
+
+enum UserRole { SUPER_ADMIN RESTAURANT_OWNER MANAGER CASHIER WAITER CHEF DELIVERY CUSTOMER }
+enum RestaurantType { RESTAURANT PUB HOTEL COFFEE_SHOP CAFE FINE_DINING FAST_FOOD OTHER }
+enum OrderStatus { PENDING CONFIRMED PREPARING READY OUT_FOR_DELIVERY DELIVERED CANCELLED REJECTED }
+enum PaymentStatus { PENDING PAID FAILED REFUNDED }
+enum PaymentMethod { CASH CARD STRIPE MOBILE_MONEY WALLET }
+enum TableStatus { AVAILABLE OCCUPIED RESERVED MAINTENANCE }
+enum OTPType { REGISTRATION PASSWORD_RESET EMAIL_VERIFICATION TWO_FACTOR }
+
+model Tenant {
+  id String @id @default(uuid())
+  name String
+  slug String @unique
+  plan String @default("starter")
+  status String @default("active")
+  settings Json?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  users User[]
+  restaurants Restaurant[]
+  @@index([slug])
+}
+
+model User {
+  id String @id @default(uuid())
+  tenantId String?
+  email String
+  phone String?
+  password String
+  firstName String
+  lastName String
+  role UserRole @default(CUSTOMER)
+  avatar String?
+  emailVerified Boolean @default(false)
+  isActive Boolean @default(true)
+  lastLogin DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  tenant Tenant? @relation(fields: [tenantId], references: [id])
+  ownedRestaurants Restaurant[] @relation("RestaurantOwner")
+  orders Order[]
+  reservations Reservation[]
+  reviews Review[]
+  chatMessages ChatMessage[]
+  refreshTokens RefreshToken[]
+  @@unique([email])
+  @@index([tenantId])
+  @@index([role])
+}
+
+model RefreshToken {
+  id String @id @default(uuid())
+  userId String
+  token String @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId])
+}
+
+model OTP {
+  id String @id @default(uuid())
+  userId String?
+  email String?
+  phone String?
+  code String
+  type OTPType
+  expiresAt DateTime
+  isUsed Boolean @default(false)
+  attempts Int @default(0)
+  createdAt DateTime @default(now())
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([email])
+  @@index([code])
+}
+
+model Restaurant {
+  id String @id @default(uuid())
+  tenantId String
+  ownerId String
+  name String
+  completeName String?
+  slug String @unique
+  type RestaurantType @default(RESTAURANT)
+  cuisineType String
+  description String?
+  address String
+  province String?
+  district String?
+  sector String?
+  cell String?
+  city String?
+  country String @default("US")
+  postalCode String?
+  latitude Float?
+  longitude Float?
+  phone String
+  email String?
+  website String?
+  logo String?
+  coverImage String?
+  images String[]
+  openingHours Json
+  closingDays String[] @default([])
+  priceRange String @default("$$")
+  capacity Int?
+  taxRate Float @default(0)
+  serviceCharge Float @default(0)
+  currency String @default("USD")
+  status String @default("pending")
+  isVerified Boolean @default(false)
+  rating Float @default(0)
+  totalReviews Int @default(0)
+  settings Json?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  owner User @relation("RestaurantOwner", fields: [ownerId], references: [id])
+  categories Category[]
+  menuItems MenuItem[]
+  tables Table[]
+  orders Order[]
+  reservations Reservation[]
+  staff Staff[]
+  reviews Review[]
+  analytics RestaurantAnalytics[]
+  @@index([tenantId])
+  @@index([ownerId])
+  @@index([slug])
+}
+
+model Staff {
+  id String @id @default(uuid())
+  restaurantId String
+  userId String
+  position String
+  department String?
+  hireDate DateTime @default(now())
+  salary Float?
+  commission Float @default(0)
+  status String @default("active")
+  permissions Json?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id])
+  user User @relation(fields: [userId], references: [id])
+  orders Order[]
+  @@unique([userId, restaurantId])
+}
+
+model Category {
+  id String @id @default(uuid())
+  restaurantId String
+  name String
+  description String?
+  icon String?
+  displayOrder Int @default(0)
+  isActive Boolean @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id])
+  menuItems MenuItem[]
+  @@index([restaurantId])
+}
+
+model MenuItem {
+  id String @id @default(uuid())
+  restaurantId String
+  categoryId String?
+  name String
+  description String?
+  ingredients String[]
+  allergens String[]
+  price Float
+  discountedPrice Float?
+  images String[]
+  isVegetarian Boolean @default(false)
+  isVegan Boolean @default(false)
+  isGlutenFree Boolean @default(false)
+  isSpicy Boolean @default(false)
+  isAvailable Boolean @default(true)
+  preparationTime Int @default(0)
+  calories Int?
+  servings String?
+  displayOrder Int @default(0)
+  isFeatured Boolean @default(false)
+  rating Float @default(0)
+  totalReviews Int @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id])
+  category Category? @relation(fields: [categoryId], references: [id])
+  orderItems OrderItem[]
+  reviews Review[]
+  @@index([restaurantId])
+  @@index([categoryId])
+}
+
+model Order {
+  id String @id @default(uuid())
+  orderNumber String @unique
+  restaurantId String
+  userId String?
+  tableId String?
+  staffId String?
+  type String @default("dine-in")
+  status OrderStatus @default(PENDING)
+  paymentStatus PaymentStatus @default(PENDING)
+  paymentMethod PaymentMethod?
+  items Json
+  subtotal Float
+  tax Float @default(0)
+  serviceCharge Float @default(0)
+  discount Float @default(0)
+  discountCode String?
+  total Float
+  amountPaid Float @default(0)
+  change Float @default(0)
+  customerName String?
+  customerPhone String?
+  customerEmail String?
+  deliveryAddress String?
+  deliveryFee Float @default(0)
+  notes String?
+  specialRequests String?
+  orderTime DateTime @default(now())
+  confirmedTime DateTime?
+  preparedTime DateTime?
+  deliveredTime DateTime?
+  cancelledTime DateTime?
+  cancellationReason String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id])
+  user User? @relation(fields: [userId], references: [id])
+  table Table? @relation(fields: [tableId], references: [id])
+  staff Staff? @relation(fields: [staffId], references: [id])
+  orderItems OrderItem[]
+  payments Payment[]
+  @@index([restaurantId])
+  @@index([userId])
+  @@index([status])
+}
+
+model OrderItem {
+  id String @id @default(uuid())
+  orderId String
+  menuItemId String
+  name String
+  quantity Int
+  unitPrice Float
+  subtotal Float
+  notes String?
+  status String @default("pending")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  order Order @relation(fields: [orderId], references: [id])
+  menuItem MenuItem @relation(fields: [menuItemId], references: [id])
+  @@index([orderId])
+}
+
+model Payment {
+  id String @id @default(uuid())
+  orderId String
+  amount Float
+  paymentMethod PaymentMethod
+  paymentStatus PaymentStatus @default(PENDING)
+  transactionId String?
+  paymentGateway String?
+  metadata Json?
+  paidAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  order Order @relation(fields: [orderId], references: [id])
+  @@index([orderId])
+}
+
+model Table {
+  id String @id @default(uuid())
+  restaurantId String
+  tableNumber String
+  name String?
+  capacity Int
+  status TableStatus @default(AVAILABLE)
+  location String?
+  qrCode String?
+  isActive Boolean @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id])
+  orders Order[]
+  reservations Reservation[]
+  @@unique([restaurantId, tableNumber])
+}
+
+model Reservation {
+  id String @id @default(uuid())
+  restaurantId String
+  userId String?
+  tableId String?
+  date DateTime
+  time String
+  partySize Int
+  status String @default("pending")
+  customerName String
+  customerPhone String
+  customerEmail String?
+  notes String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id])
+  user User? @relation(fields: [userId], references: [id])
+  table Table? @relation(fields: [tableId], references: [id])
+  @@index([restaurantId])
+  @@index([date])
+}
+
+model ChatMessage {
+  id String @id @default(uuid())
+  userId String?
+  role String
+  content String
+  context Json?
+  metadata Json?
+  createdAt DateTime @default(now())
+  user User? @relation(fields: [userId], references: [id])
+  @@index([userId])
+}
+
+model RestaurantAnalytics {
+  id String @id @default(uuid())
+  restaurantId String
+  date DateTime @db.Date
+  totalOrders Int @default(0)
+  totalRevenue Float @default(0)
+  totalCustomers Int @default(0)
+  avgOrderValue Float @default(0)
+  popularItems Json?
+  peakHours Json?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id])
+  @@unique([restaurantId, date])
+}
+
+model Review {
+  id String @id @default(uuid())
+  restaurantId String?
+  menuItemId String?
+  userId String
+  orderId String?
+  rating Float
+  comment String?
+  images String[]
+  isApproved Boolean @default(false)
+  response String?
+  respondedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  restaurant Restaurant? @relation(fields: [restaurantId], references: [id])
+  menuItem MenuItem? @relation(fields: [menuItemId], references: [id])
+  user User @relation(fields: [userId], references: [id])
+  @@index([restaurantId])
+  @@index([rating])
+}
